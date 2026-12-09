@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app_flags.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/pin_pad.dart';
@@ -80,7 +81,8 @@ class _OwnerGateState extends State<OwnerGate> {
     return ListenableBuilder(
       listenable: _session,
       builder: (context, _) {
-        if (_session.ownerAccess) return const OwnerHome();
+        // PIN parked in app_flags.dart: straight in, whoever is on shift.
+        if (!AppFlags.manageNeedsPin || _session.ownerAccess) return const OwnerHome();
 
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app_flags.dart';
 import '../../models/sale.dart';
 import '../../services/plan_service.dart';
 import '../../services/printer_service.dart';
@@ -19,8 +20,7 @@ import 'staff_screen.dart';
 import 'stock_history_screen.dart';
 import 'inventory_screen.dart';
 
-
-/// Wireframe G1: the Owner tab as a front door. Today's sales and the
+/// Wireframe G1 / C1: the Manage tab as a front door. Today's sales and the
 /// week's shape up top, then a grid of tiles that each open their own page.
 /// The detail lives in those pages; this screen only answers "how are we
 /// doing, and is anything wrong?".
@@ -48,8 +48,10 @@ class _OwnerHomeState extends State<OwnerHome> {
 
   @override
   Widget build(BuildContext context) {
+    // C1: everything sized so the whole tab (sales card + six tiles) fits
+    // on a 360 x 800 phone without scrolling, with room for the voids strip.
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       children: [
         StreamBuilder<List<Sale>>(
           stream: _week,
@@ -70,46 +72,23 @@ class _OwnerHomeState extends State<OwnerHome> {
                 // stops being read.
                 if (voided.isNotEmpty) ...[
                   _VoidsStrip(voided: voided),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                 ],
                 _SalesHero(sales: sales, onTap: () => _open(const SalesSummaryScreen())),
               ],
             );
           },
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        // Printer sits up here now, beside Inventory: it's the tile people
+        // need most often, and the plan tile went to the bottom while
+        // billing is parked.
         _pair(
           _GridTile.featured(
             icon: Icons.warehouse_outlined,
             title: 'Inventory',
-            subtitle: 'Stock value, low and out, reorder',
-            // The page itself arrives in step 13b.
+            subtitle: 'Stock value, reorder',
             onTap: () => _open(const InventoryScreen()),
-          ),
-          const _PlanTile(),
-        ),
-        const SizedBox(height: 10),
-        _pair(
-          _GridTile(
-            icon: Icons.history,
-            title: 'Stock history',
-            subtitle: 'Deliveries, fixes and voids',
-            onTap: () => _open(const StockHistoryScreen()),
-          ),
-          _GridTile(
-            icon: Icons.badge_outlined,
-            title: 'Cashiers',
-            subtitle: 'Add, PINs, product access',
-            onTap: () => _open(const StaffScreen()),
-          ),
-        ),
-        const SizedBox(height: 10),
-        _pair(
-          _GridTile(
-            icon: Icons.storefront_outlined,
-            title: 'Shop settings',
-            subtitle: 'Receipt, M-Pesa, owner PIN',
-            onTap: () => _open(const ShopSettingsScreen()),
           ),
           ListenableBuilder(
             // Live, like the chip on Sell: the owner sees "Off" here the
@@ -131,6 +110,31 @@ class _OwnerHomeState extends State<OwnerHome> {
             },
           ),
         ),
+        const SizedBox(height: 8),
+        _pair(
+          _GridTile(
+            icon: Icons.history,
+            title: 'Stock history',
+            subtitle: 'Deliveries, fixes',
+            onTap: () => _open(const StockHistoryScreen()),
+          ),
+          _GridTile(
+            icon: Icons.badge_outlined,
+            title: 'Cashiers',
+            subtitle: 'Add, PINs, access',
+            onTap: () => _open(const StaffScreen()),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _pair(
+          _GridTile(
+            icon: Icons.storefront_outlined,
+            title: 'Shop settings',
+            subtitle: 'Receipt, M-Pesa',
+            onTap: () => _open(const ShopSettingsScreen()),
+          ),
+          const _PlanTile(),
+        ),
       ],
     );
   }
@@ -142,7 +146,7 @@ class _OwnerHomeState extends State<OwnerHome> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: a),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(child: b),
           ],
         ),
@@ -177,24 +181,24 @@ class _SalesHero extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  const _IconBox(icon: Icons.insights_outlined),
-                  const SizedBox(width: 10),
+                  const _IconBox(icon: Icons.insights_outlined, size: 30),
+                  const SizedBox(width: 8),
                   const Expanded(
-                    child: Text('Sales summary', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    child: Text('Sales summary', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                   ),
                   const Icon(Icons.chevron_right, color: AppColors.inkSoft),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               if (sales == null)
                 SizedBox(
-                  height: 150,
+                  height: 110,
                   child: Center(
                     child: message == null
                         ? const CircularProgressIndicator()
@@ -221,11 +225,11 @@ class _SalesHero extends StatelessWidget {
     return [
       Text(
         'Today so far · $count ${count == 1 ? 'sale' : 'sales'}',
-        style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+        style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
       ),
-      Text(ksh(total), style: AppTheme.mono(size: 30)),
-      if (change != null) ChangeLine(change: change, size: 12.5),
-      const SizedBox(height: 12),
+      Text(ksh(total), style: AppTheme.mono(size: 24)),
+      if (change != null) ChangeLine(change: change, size: 12),
+      const SizedBox(height: 8),
       Semantics(
         // Screen readers get the numbers the bars stand for.
         label: 'Last 7 days: ${days.map((d) => '${_wd[d.day.weekday - 1]} ${ksh(d.total)}').join(', ')}',
@@ -235,7 +239,7 @@ class _SalesHero extends StatelessWidget {
             labels: [
               for (var i = 0; i < days.length; i++) i == days.length - 1 ? 'Today' : _wd[days[i].day.weekday - 1],
             ],
-            height: 80,
+            height: 48,
             lastIsPartial: true,
             // No onSelect: the whole card is one tap to Sales summary,
             // where the chart can be read bar by bar.
@@ -294,7 +298,7 @@ class _VoidsStrip extends StatelessWidget {
 }
 
 // -------------------------------------------------------------------------
-// The plan tile: colour-coded, always tappable to pay
+// The plan tile: grey while billing is parked; otherwise colour-coded and tappable to pay
 // -------------------------------------------------------------------------
 
 class _PlanTile extends StatelessWidget {
@@ -308,6 +312,17 @@ class _PlanTile extends StatelessWidget {
       // A new paidUntil set in the console turns this green without a restart.
       listenable: Listenable.merge([SessionService.instance, PlanService.instance]),
       builder: (context, _) {
+        // Billing parked (app_flags.dart): a grey, untappable tile, so
+        // there's nothing for a client to ask about during a demo.
+        if (!AppFlags.billingEnabled) {
+          return const _GridTile(
+            icon: Icons.do_not_disturb_on_outlined,
+            title: 'Plan',
+            subtitle: 'Billing off for now',
+            onTap: null,
+            muted: true,
+          );
+        }
         final shop = SessionService.instance.shop;
         if (shop == null) return const SizedBox.shrink();
         final s = PlanService.instance.stateFor(shop);
@@ -376,6 +391,7 @@ class _GridTile extends StatelessWidget {
     this.bg,
     this.fg,
     this.button,
+    this.muted = false,
   }) : highlight = false;
 
   /// The analytics tiles: white with a plum border, like the Sales card,
@@ -388,12 +404,17 @@ class _GridTile extends StatelessWidget {
   })  : bg = null,
         fg = null,
         button = null,
+        muted = false,
         highlight = true;
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  /// Null = not tappable: no arrow, no ripple.
+  final VoidCallback? onTap;
+
+  /// Greyed out (a parked feature): grey fill, faint text, no arrow.
+  final bool muted;
 
   /// Status colours (the plan tile). Null = the normal menu look.
   final Color? bg;
@@ -406,41 +427,45 @@ class _GridTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const mutedInk = Color(0xFF9CA3AF);
     final coloured = fg != null;
-    final ink = fg ?? AppColors.ink;
-    final soft = fg ?? AppColors.inkSoft;
+    final ink = muted ? mutedInk : (fg ?? AppColors.ink);
+    final soft = muted ? mutedInk : (fg ?? AppColors.inkSoft);
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       side: highlight
           ? const BorderSide(color: AppColors.primary, width: 2)
-          : BorderSide(color: coloured ? fg!.withValues(alpha: 0.35) : AppColors.border, width: coloured ? 1.5 : 1),
+          : muted
+              ? const BorderSide(color: Color(0xFFC7CBD1))
+              : BorderSide(color: coloured ? fg!.withValues(alpha: 0.35) : AppColors.border, width: coloured ? 1.5 : 1),
     );
 
     return Material(
-      color: bg ?? (highlight ? AppColors.surface : AppColors.surfaceMuted),
+      color: muted ? const Color(0xFFF3F4F6) : (bg ?? (highlight ? AppColors.surface : AppColors.surfaceMuted)),
       shape: shape,
       child: InkWell(
         customBorder: shape,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+          padding: const EdgeInsets.fromLTRB(10, 9, 6, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _IconBox(icon: icon, color: fg, onColour: coloured),
+                  _IconBox(icon: icon, color: muted ? mutedInk : fg, onColour: coloured || muted, size: 30),
                   const Spacer(),
-                  Icon(Icons.chevron_right, color: soft),
+                  if (onTap != null) Icon(Icons.chevron_right, size: 20, color: soft),
                 ],
               ),
-              const SizedBox(height: 10),
-              Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
-              const SizedBox(height: 2),
-              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: soft)),
+              const SizedBox(height: 6),
+              Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+              const SizedBox(height: 1),
+              // One line: the tiles stay the same height, so the grid fits.
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: soft)),
               if (button != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(8)),
@@ -459,10 +484,11 @@ class _GridTile extends StatelessWidget {
 }
 
 class _IconBox extends StatelessWidget {
-  const _IconBox({required this.icon, this.color, this.onColour = false});
+  const _IconBox({required this.icon, this.color, this.onColour = false, this.size = 34});
 
   final IconData icon;
   final Color? color;
+  final double size;
 
   /// On a coloured tile the box goes white, so the icon still pops.
   final bool onColour;
@@ -470,13 +496,13 @@ class _IconBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 34,
-      height: 34,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: onColour ? Colors.white : AppColors.primaryTint,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(size * 0.3),
       ),
-      child: Icon(icon, size: 20, color: color ?? AppColors.primary),
+      child: Icon(icon, size: size * 0.58, color: color ?? AppColors.primary),
     );
   }
 }

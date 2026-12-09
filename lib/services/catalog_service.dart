@@ -248,6 +248,17 @@ class CatalogService extends ChangeNotifier {
         .map((q) => q.docs.map(StockMove.fromDoc).toList());
   }
 
+  /// One product's stock changes, newest first, for its History popup.
+  ///
+  /// Filtered on productId only and sorted here on the phone: adding an
+  /// orderBy would need a composite index set up in the console, and one
+  /// product has a few dozen moves at most.
+  Stream<List<StockMove>> movesFor(String productId) {
+    return _moves.where('productId', isEqualTo: productId).snapshots().map(
+          (q) => q.docs.map(StockMove.fromDoc).toList()..sort((a, b) => b.at.compareTo(a.at)),
+        );
+  }
+
   Map<String, dynamic> _move({
     required String productId,
     required String productName,

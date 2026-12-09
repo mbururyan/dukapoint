@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_flags.dart';
 import '../models/shop.dart';
 
 /// Where a shop is in its paid plan.
@@ -81,6 +82,9 @@ class PlanService extends ChangeNotifier {
 
   PlanState stateFor(Shop shop) {
     if (!shop.isActive) return const PlanState(PlanPhase.suspended);
+    // Billing parked: every shop reads as "no plan set", which sells
+    // normally and shows no banners. Suspended (above) still stops a shop.
+    if (!AppFlags.billingEnabled) return const PlanState(PlanPhase.unset);
     final until = shop.paidUntil;
     if (until == null) return const PlanState(PlanPhase.unset);
 

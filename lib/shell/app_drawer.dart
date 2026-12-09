@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../app_flags.dart';
 import '../screens/owner/inventory_screen.dart';
 import '../screens/owner/sales_summary_screen.dart';
 import '../services/catalog_service.dart';
@@ -16,7 +17,8 @@ import '../widgets/owner_pin_check.dart';
 /// The ☰ menu, on every tab. Quick things anyone on shift may need, so
 /// they don't hunt through the Owner tab: the printer now, incoming M-Pesa
 /// payments after Daraja, and a way to reach you. Plus two owner pages
-/// (Sales summary, Inventory) behind the owner PIN.
+/// (Sales summary, Inventory) behind the owner PIN (when it's switched on
+/// in app_flags.dart).
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key, required this.onSwitchCashier});
 
@@ -70,7 +72,8 @@ class AppDrawer extends StatelessWidget {
                       Text(
                         [
                           if (session.current != null) '${session.current!.name} on shift',
-                          if (plan != null) _planText(plan),
+                          // No plan talk at all while billing is parked.
+                          if (plan != null && AppFlags.billingEnabled) _planText(plan),
                         ].join(' · '),
                         style: const TextStyle(fontSize: 14, color: AppColors.inkSoft),
                       ),
@@ -204,7 +207,7 @@ class AppDrawer extends StatelessWidget {
     required String reason,
     required Widget page,
   }) {
-    final open = SessionService.instance.ownerAccess;
+    final open = !AppFlags.manageNeedsPin || SessionService.instance.ownerAccess;
     final sub = [if (info != null) info, if (!open) 'Owner PIN'].join(' · ');
     return ListTile(
       leading: Icon(icon),

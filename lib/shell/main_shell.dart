@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_flags.dart';
 import '../screens/owner/owner_gate.dart';
 import '../screens/products/products_screen.dart';
 import '../screens/sales/sales_screen.dart';
@@ -8,6 +9,7 @@ import '../services/cart_service.dart';
 import '../services/session_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../widgets/stock_icon.dart';
 import 'app_drawer.dart';
 
 class MainShell extends StatefulWidget {
@@ -18,15 +20,20 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  static const _sellTab = 0;
-  static const _ownerTab = 3;
+  // Tab order: History · Sell · Stock · Manage. History sits first, but the
+  // app still OPENS on Sell, because that's what the till needs first.
+  static const _sellTab = 1;
+  static const _manageTab = 3;
 
   int _index = _sellTab;
 
   void _selectTab(int i) {
-    // Leaving the Owner tab re-locks it, so an owner who unlocked it
-    // during a cashier's shift can't forget and leave it open.
-    if (_index == _ownerTab && i != _ownerTab) SessionService.instance.lockOwner();
+    // Leaving Manage re-locks it, so an owner who unlocked it during a
+    // cashier's shift can't forget and leave it open. (Only matters while
+    // the PIN is switched on in app_flags.dart.)
+    if (AppFlags.manageNeedsPin && _index == _manageTab && i != _manageTab) {
+      SessionService.instance.lockOwner();
+    }
     // Close the keyboard from another tab's search box, so the scanner
     // gun's keystrokes go to the Sell screen instead.
     FocusManager.instance.primaryFocus?.unfocus();
@@ -75,14 +82,17 @@ class _MainShellState extends State<MainShell> {
           ),
         ],
       ),
-      // IndexedStack, not swapping widgets: a cashier who peeks at Sales
+      // IndexedStack, not swapping widgets: a cashier who peeks at History
       // mid-sale must come back to the same screen state.
       body: SafeArea(
         child: IndexedStack(
           index: _index,
           children: [
-            SellScreen(active: _index == _sellTab),
+            // Same order as the tabs below. The class names are still the
+            // old ones (SalesScreen = History, ProductsScreen = Stock,
+            // OwnerGate = Manage): renaming files isn't worth the churn.
             const SalesScreen(),
+            SellScreen(active: _index == _sellTab),
             const ProductsScreen(),
             const OwnerGate(),
           ],
@@ -93,24 +103,22 @@ class _MainShellState extends State<MainShell> {
         onDestinationSelected: _selectTab,
         destinations: const [
           NavigationDestination(
+            icon: Icon(Icons.history),
+            label: 'History',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.qr_code_scanner_outlined),
             selectedIcon: Icon(Icons.qr_code_scanner),
             label: 'Sell',
           ),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Sales',
+            icon: StockIcon(),
+            selectedIcon: StockIcon(filled: true),
+            label: 'Stock',
           ),
           NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Products',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.lock_outline),
-            selectedIcon: Icon(Icons.lock),
-            label: 'Owner',
+            icon: Icon(Icons.tune),
+            label: 'Manage',
           ),
         ],
       ),
@@ -118,7 +126,9 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// "Jane W. · Switch" pill in the top bar.
+/// "● Jane Wairigia" pill in the top bar. Tapping it still switches
+/// cashier (as does Switch cashier in the drawer); the word "Switch" went
+/// to give long names room on small phones.
 class _ShiftChip extends StatelessWidget {
   const _ShiftChip({required this.name, required this.onTap});
 
@@ -144,7 +154,14 @@ class _ShiftChip extends StatelessWidget {
                 decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle),
               ),
               const SizedBox(width: 6),
-              Text('$name · Switch', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
             ],
           ),
         ),

@@ -8,10 +8,11 @@ import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/status_banners.dart';
-import '../sell/receipt_screen.dart';
+import 'sale_detail_screen.dart';
 
-/// Wireframe 6. One day's sales, newest first. Tap a sale to see its
-/// receipt again and reprint it.
+/// The History tab (wireframes H2 + R1). One day's sales, newest first,
+/// under a card with the day's total. Tap a sale for its page (D1):
+/// items, payment, Reprint, Share, Void.
 ///
 /// Each day is a page: swipe right for yesterday and earlier, left to come
 /// back towards today. The arrows and the calendar still work for anyone
@@ -218,22 +219,23 @@ class _DayPageState extends State<_DayPage> {
   // Made once per page, never on a redraw.
   late final Stream<List<Sale>> _sales = SalesService.instance.salesOn(SalesService.dayKey(widget.day));
 
-  /// What this person is allowed to see, then the cash / M-Pesa filter.
-  List<Sale> _visible(List<Sale> all) {
+  /// The sales this person may see, newest first. Cashiers see their own;
+  /// the owner on shift sees everyone's.
+  List<Sale> _mine(List<Sale> all) {
     final session = SessionService.instance;
     final seeAll = session.ownerAccess;
     final me = session.current?.id;
-    final filter = widget.filter;
-    final list = all.where((s) {
-      if (!seeAll && s.cashierId != me) return false;
-      if (filter == 'cash' && s.method != 'cash') return false;
-      if (filter == 'mpesa' && s.method == 'cash') return false;
-      return true;
-    }).toList();
+    final list = all.where((s) => seeAll || s.cashierId == me).toList();
     // Newest first, by the phone time the sale was made.
     list.sort((a, b) => b.at.compareTo(a.at));
     return list;
   }
+
+  bool _passes(Sale s) => switch (widget.filter) {
+        'cash' => s.method == 'cash',
+        'mpesa' => s.method != 'cash',
+        _ => true,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -243,73 +245,49 @@ class _DayPageState extends State<_DayPage> {
         if (snap.hasError) return _Message('Could not load sales.\n${snap.error}');
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
 
-        final shown = _visible(snap.data!);
-        // Totals ignore anything not paid (cancelled, or pending
-        // M-Pesa prompts later). Cancelled sales stay in the list.
-        final paid = shown.where((s) => s.status == 'paid');
-        final cancelledCount = shown.where((s) => s.isCancelled).length;
+        final mine = _mine(snap.data!);
+        // Totals count paid sales only (not cancelled, not pending M-Pesa
+        // prompts later). They ignore the Cash / M-Pesa filter on purpose:
+        // the card always shows the whole day, the filter only trims the list.
+        final paid = mine.where((s) => s.status == 'paid').toList();
         final total = paid.fold<int>(0, (t, s) => t + s.total);
         final cash = paid.where((s) => s.method == 'cash').fold<int>(0, (t, s) => t + s.total);
-        final mpesa = total - cash;
+        final shown = mine.where(_passes).toList();
 
-        return Column(
+        // One scrolling list, the total card included, so the sales get the
+        // whole screen once you scroll past the card.
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
           children: [
-            // ---- Summary ----
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  _Stat(label: 'Total', value: kes(total)),
-                  const SizedBox(width: 8),
-                  _Stat(label: 'Cash', value: kes(cash)),
-                  const SizedBox(width: 8),
-                  _Stat(label: 'M-Pesa', value: kes(mpesa)),
-                ],
-              ),
+            _DayTotal(
+              isToday: widget.isToday,
+              count: paid.length,
+              cancelled: mine.where((s) => s.isCancelled).length,
+              total: total,
+              cash: cash,
+              mpesa: total - cash,
+              filter: widget.filter,
+              onFilter: widget.onFilter,
             ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'all', label: Text('All')),
-                  ButtonSegment(value: 'cash', label: Text('Cash')),
-                  ButtonSegment(value: 'mpesa', label: Text('M-Pesa')),
-                ],
-                selected: {widget.filter},
-                onSelectionChanged: (s) => widget.onFilter(s.first),
-              ),
-            ),
-            if (cancelledCount > 0)
+            if (shown.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${paid.length} ${paid.length == 1 ? 'sale' : 'sales'} · '
-                    '$cancelledCount cancelled (not in the totals)',
-                    style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                padding: const EdgeInsets.only(top: 40),
+                child: _Message(switch (widget.filter) {
+                  'cash' => 'No cash sales on this day.',
+                  'mpesa' => 'No M-Pesa sales on this day.',
+                  _ => widget.isToday ? 'No sales yet today.' : 'No sales on this day.',
+                }),
+              )
+            else
+              for (var i = 0; i < shown.length; i++) ...[
+                _SaleRow(
+                  sale: shown[i],
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => SaleDetailScreen(sale: shown[i])),
                   ),
                 ),
-              ),
-            const SizedBox(height: 8),
-            const Divider(height: 1),
-
-            // ---- List ----
-            Expanded(
-              child: shown.isEmpty
-                  ? _Message(widget.isToday ? 'No sales yet today.' : 'No sales on this day.')
-                  : ListView.separated(
-                      itemCount: shown.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, i) => _SaleRow(
-                        sale: shown[i],
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => ReceiptScreen(sale: shown[i], viewOnly: true)),
-                        ),
-                      ),
-                    ),
-            ),
+                if (i < shown.length - 1) const Divider(height: 1),
+              ],
           ],
         );
       },
@@ -317,6 +295,132 @@ class _DayPageState extends State<_DayPage> {
   }
 }
 
+/// Wireframe H2: the day's paid total, big, with the cash / M-Pesa split.
+/// The two legend chips double as the filter: tap Cash to list only cash
+/// sales, tap it again for all. That replaces the old All / Cash / M-Pesa
+/// buttons without taking any extra room.
+class _DayTotal extends StatelessWidget {
+  const _DayTotal({
+    required this.isToday,
+    required this.count,
+    required this.cancelled,
+    required this.total,
+    required this.cash,
+    required this.mpesa,
+    required this.filter,
+    required this.onFilter,
+  });
+
+  final bool isToday;
+  final int count;
+  final int cancelled;
+  final int total;
+  final int cash;
+  final int mpesa;
+  final String filter;
+  final ValueChanged<String> onFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${isToday ? 'Paid today' : 'Paid on this day'} · $count ${count == 1 ? 'sale' : 'sales'}'
+            '${cancelled > 0 ? ' · $cancelled cancelled' : ''}',
+            style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+          ),
+          Text(ksh(total), style: AppTheme.mono(size: 28, weight: FontWeight.w800)),
+          if (total > 0) ...[
+            const SizedBox(height: 8),
+            // Each part as long as its share, a 2px gap between them.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 8,
+                child: Row(
+                  children: [
+                    if (cash > 0) Expanded(flex: cash, child: Container(color: AppColors.cash)),
+                    if (cash > 0 && mpesa > 0) const SizedBox(width: 2),
+                    if (mpesa > 0) Expanded(flex: mpesa, child: Container(color: AppColors.mpesa)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              _LegendChip(
+                color: AppColors.cash,
+                label: 'Cash ${kes(cash)}',
+                on: filter == 'cash',
+                onTap: () => onFilter(filter == 'cash' ? 'all' : 'cash'),
+              ),
+              const Spacer(),
+              _LegendChip(
+                color: AppColors.mpesa,
+                label: 'M-Pesa ${kes(mpesa)}',
+                on: filter == 'mpesa',
+                onTap: () => onFilter(filter == 'mpesa' ? 'all' : 'mpesa'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendChip extends StatelessWidget {
+  const _LegendChip({required this.color, required this.label, required this.on, required this.onTap});
+
+  final Color color;
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        decoration: BoxDecoration(
+          color: on ? AppColors.surfaceMuted : null,
+          border: Border.all(color: on ? AppColors.primary : Colors.transparent, width: 1.5),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 10, height: 10, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(width: 6),
+            Text(
+              on ? '$label only' : label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                color: on ? AppColors.primary : AppColors.inkSoft,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Wireframe R1. Left: what was bought, how much of it, when. Right: the
+/// amount, with a Cash / M-Pesa pill under it.
 class _SaleRow extends StatelessWidget {
   const _SaleRow({required this.sale, required this.onTap});
 
@@ -326,21 +430,14 @@ class _SaleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = sale;
-    final method = s.method == 'cash' ? 'Cash' : 'M-Pesa${s.mpesaCode == null ? '' : ' ${s.mpesaCode}'}';
-    // Line 3: who, when, how much stuff. The cashier's name shows even to
-    // cashiers (who only see their own sales) because it's what was asked
-    // for and it keeps every row the same shape.
-    final details = [
-      if (s.cashierName.isNotEmpty) s.cashierName,
-      dayTime(s.at),
-      s.countText,
-    ].join(' · ');
     final cancelled = s.isCancelled;
+    final t = s.at;
+    final time = '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
 
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
         child: Row(
           children: [
             Expanded(
@@ -359,29 +456,6 @@ class _SaleRow extends StatelessWidget {
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                         ),
                       ),
-                      if (cancelled) ...[
-                        const SizedBox(width: 6),
-                        const _CancelledTag(),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  // Line 2: which receipt, how it was paid.
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: s.receiptNo, style: AppTheme.mono(size: 13, weight: FontWeight.w500)),
-                              TextSpan(text: ' · $method'),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
                       // Saved on the phone only, so far. Clears by itself
                       // once it reaches the server.
                       if (s.pendingSync) ...[
@@ -391,20 +465,27 @@ class _SaleRow extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Text(details, style: const TextStyle(fontSize: 13, color: AppColors.inkSoft)),
+                  // Line 2: how many, and when.
+                  Text(
+                    [if (s.countText.isNotEmpty) s.countText, time].join(' · '),
+                    style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                  ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              ksh(s.total),
-              style: AppTheme.mono(
-                size: 16,
-                color: cancelled ? AppColors.inkSoft : AppColors.ink,
-              ).copyWith(decoration: cancelled ? TextDecoration.lineThrough : null),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  kes(s.total),
+                  style: AppTheme.mono(size: 16, weight: FontWeight.w700, color: cancelled ? AppColors.inkSoft : AppColors.ink)
+                      .copyWith(decoration: cancelled ? TextDecoration.lineThrough : null),
+                ),
+                const SizedBox(height: 4),
+                MethodPill(sale: s),
+              ],
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, color: AppColors.inkSoft),
           ],
         ),
       ),
@@ -423,47 +504,6 @@ class _NotSentTag extends StatelessWidget {
       child: const Text(
         '⟳ not sent yet',
         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.warning),
-      ),
-    );
-  }
-}
-
-class _CancelledTag extends StatelessWidget {
-  const _CancelledTag();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(color: const Color(0xFFFEE4E2), borderRadius: BorderRadius.circular(6)),
-      child: const Text(
-        'CANCELLED',
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.danger),
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(10)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-            const SizedBox(height: 2),
-            Text(value, style: AppTheme.mono(size: 16)),
-          ],
-        ),
       ),
     );
   }

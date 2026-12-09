@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_flags.dart';
 import '../services/session_service.dart';
 import '../theme/app_theme.dart';
 import 'pin_pad.dart';
@@ -13,7 +14,7 @@ import 'pin_pad.dart';
 /// or edit prices without a PIN, because nothing would lock it again.
 Future<bool> confirmOwnerPin(BuildContext context, {required String reason}) async {
   final session = SessionService.instance;
-  if (session.ownerAccess) return true;
+  if (!AppFlags.manageNeedsPin || session.ownerAccess) return true;
   if (!session.ownerHasPin) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text("The owner hasn't set a PIN yet. Switch to the owner to set one.")),

@@ -5,6 +5,7 @@ import '../../models/product.dart';
 import '../../services/catalog_service.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/counting.dart';
 import '../../utils/format.dart';
 
 /// Slide-up form for a delivery: how many arrived, from which supplier,
@@ -50,6 +51,15 @@ class _ReceiveStockSheetState extends State<_ReceiveStockSheet> {
     _cost.dispose();
     _note.dispose();
     super.dispose();
+  }
+
+  /// The − / + buttons: one whole unit at a time (one bag, one kg). Typing
+  /// still works for big deliveries ("40") or part-kg amounts ("12.5").
+  void _step(int by) {
+    final now = double.tryParse(_qty.text.trim()) ?? 0;
+    final next = now + by;
+    if (next < 0) return;
+    setState(() => _qty.text = qty(next));
   }
 
   String? _validateQty(String? v) {
@@ -103,16 +113,40 @@ class _ReceiveStockSheetState extends State<_ReceiveStockSheet> {
                 ),
                 const SizedBox(height: 18),
 
-                TextFormField(
-                  controller: _qty,
-                  autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],
-                  style: AppTheme.mono(size: 22, weight: FontWeight.w600),
-                  decoration: InputDecoration(labelText: 'Quantity received', suffixText: unit),
-                  validator: _validateQty,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _StepButton(icon: Icons.remove, color: AppColors.danger, bg: const Color(0xFFFEE4E2), onTap: () => _step(-1)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _qty,
+                        autofocus: true,
+                        textAlign: TextAlign.center,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],
+                        style: AppTheme.mono(size: 22, weight: FontWeight.w600),
+                        decoration: InputDecoration(labelText: 'Quantity received', suffixText: unit),
+                        validator: _validateQty,
+                        // Redraw so "After this" below follows every keystroke.
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _StepButton(icon: Icons.add, color: AppColors.success, bg: AppColors.successBg, onTap: () => _step(1)),
+                  ],
                 ),
-                const SizedBox(height: 14),
+                Builder(builder: (context) {
+                  final n = double.tryParse(_qty.text.trim()) ?? 0;
+                  if (n <= 0) return const SizedBox(height: 14);
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
+                    child: Text(
+                      'After this: ${countOf(p.stock + n, unit: p.unit, word: p.countedAs)} on the shelf',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.success),
+                    ),
+                  );
+                }),
 
                 // Suggests suppliers used before, but accepts any new name.
                 Autocomplete<String>(
@@ -156,11 +190,39 @@ class _ReceiveStockSheetState extends State<_ReceiveStockSheet> {
                 ),
                 const SizedBox(height: 20),
 
-                FilledButton(onPressed: _save, child: const Text('Add to stock')),
+                FilledButton(
+                  onPressed: _save,
+                  // Green: this adds goods, the same colour as Add stock on
+                  // the Stock tab.
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+                  child: const Text('Add to stock'),
+                ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+/// The square − / + beside the quantity, big enough for a thumb.
+class _StepButton extends StatelessWidget {
+  const _StepButton({required this.icon, required this.color, required this.bg, required this.onTap});
+
+  final IconData icon;
+  final Color color;
+  final Color bg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: SizedBox.square(dimension: 56, child: Icon(icon, color: color, size: 26)),
       ),
     );
   }
