@@ -2,7 +2,7 @@
 flutter_native_splash:
   # Android 11 and older
   color: "#4C1D95"
-  image: assets/splash/splash_logo.png        # 640px = 160dp at 4x
+  image: assets/splash/splash.png        # 640px = 160dp at 4x
   branding: assets/splash/branding.png        # "DukaPoint · Sell · Track · Grow"
   branding_mode: bottom
   branding_bottom_padding_android: 24
